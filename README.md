@@ -1,42 +1,27 @@
-COMP3123 Assignment 1
+# COMP3123 Assignment 2 — Employee Management
 
-Employee Management API
+A React, Express, and MongoDB Atlas app for managing employee records. Users can sign up, log in, add, edit, delete, and search their own employees, and upload profile pictures.
 
-This is a basic employee management API made using Node.js, Express and MongoDB.
+[Live app](https://101566804-comp3123-assignment2-reac.vercel.app/login) · [API health check](https://backend-lake-gamma-37.vercel.app/health)
 
-The user can create an account and log in. Once logged in they can add, view, update and delete employees. Each user can only see and work with their own employees.
+## Run locally
 
-What it does:
-- Users can register and log in.
-- Uses JWT tokens for security.
-- Users can add, view, update and delete employees.
-- Checks information before saving it.
-- Uses bcrypt to hash passwords.
-- Uses Helmet and rate limiting for security.
-- Has error handling and saves logs.
+Set `MONGODB_URI` and `JWT_SECRET` in `backend/.env` using `.env.example` as a guide. Run these in separate terminals:
 
-How to run:
-- Open the assignment1 folder.
-- Run npm install.
-- Create a .env file with the MongoDB connection and JWT secret.
-- Start the server using the command in package.json.
-- Use Postman to test the API.
+```bash
+cd backend
+npm ci
+npm start
+```
 
-API Routes:
+```bash
+cd frontend
+npm ci
+npm run dev
+```
 
-- POST /api/v1/user/signup
-- POST /api/v1/user/login
-- GET /api/v1/emp/employees
-- POST /api/v1/emp/employees
-- GET /api/v1/emp/employees/:eid
-- PUT /api/v1/emp/employees/:eid
-- DELETE /api/v1/emp/employees?eid=ID
-- GET /health
+Open [http://localhost:5173](http://localhost:5173).
 
-Testing:
+## Test
 
-I used Postman to test the different routes and make sure everything was working. I also tested invalid information, JWT authentication and making sure users cannot access other users' employees.
-
-Database:
-
-The project uses MongoDB Atlas to save user and employee information.
+Create an account, add an employee, search by department or position, and upload a picture using **Profile picture**. Sign in with a second account to verify it has its own employee list.
