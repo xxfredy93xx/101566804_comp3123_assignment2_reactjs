@@ -17,9 +17,10 @@ const app = express()
 const SERVER_PORT = process.env.PORT || 3001
 
 const logsFolder = path.join(__dirname, "logs")
+const writeLogsToDisk = process.env.VERCEL !== "1"
 
-if (!fs.existsSync(logsFolder)) {
-    fs.mkdirSync(logsFolder)
+if (writeLogsToDisk) {
+    fs.mkdirSync(logsFolder, { recursive: true })
 }
 
 app.use((req, res, next) => {
@@ -28,13 +29,14 @@ app.use((req, res, next) => {
     res.on("finish", () => {
         const log = `${new Date().toISOString()} ${req.method} ${req.originalUrl} ${res.statusCode} ${Date.now() - start}ms\n`
 
-        fs.appendFile(
-            path.join(logsFolder, "requests.log"),
-            log,
-            (err) => {
-                if (err) console.error("Request logging failed:", err.message)
-            }
-        )
+        if (!writeLogsToDisk) {
+            console.log(log.trimEnd())
+            return
+        }
+
+        fs.appendFile(path.join(logsFolder, "requests.log"), log, (err) => {
+            if (err) console.error("Request logging failed:", err.message)
+        })
     })
 
     next()
