@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link, useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../api"
 import ProfilePicture from "./ProfilePicture"
@@ -13,15 +14,23 @@ const fields = [
     { name: "date_of_joining", label: "Date of joining", type: "date" }
 ]
 
-export default function Employees({ token, onLogout }) {
-    const [filters, setFilters] = useState(null)
-    const [editor, setEditor] = useState(null)
-    const [pictureEmployeeId, setPictureEmployeeId] = useState(null)
+export default function Employees({
+    token,
+    startAdding = false,
+    editing = false
+}) {
+    const navigate = useNavigate()
+    const { id } = useParams()
     const queryClient = useQueryClient()
+    const [filters, setFilters] = useState(null)
+    const [pictureEmployeeId, setPictureEmployeeId] = useState(null)
+
+    const formRoute = startAdding || editing
     const headers = { Authorization: `Bearer ${token}` }
 
     const employeeQuery = useQuery({
         queryKey: ["employees", filters],
+        enabled: !formRoute,
         queryFn: async ({ signal }) => {
             const path = filters ? "/emp/employees/search" : "/emp/employees"
             const { data } = await api.get(path, {
@@ -34,11 +43,31 @@ export default function Employees({ token, onLogout }) {
         retry: false
     })
 
+    const editQuery = useQuery({
+        queryKey: ["employee", id],
+        enabled: editing,
+        queryFn: async ({ signal }) => {
+            const { data } = await api.get(`/emp/employees/${id}`, {
+                headers,
+                signal
+            })
+            return data
+        },
+        retry: false
+    })
+
     const employeeMutation = useMutation({
         mutationFn: (request) => api.request({ ...request, headers }),
-        onSuccess: () => {
-            setEditor(null)
-            return queryClient.invalidateQueries({ queryKey: ["employees"] })
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: ["employees"] })
+
+            if (editing) {
+                await queryClient.invalidateQueries({ queryKey: ["employee", id] })
+            }
+
+            if (formRoute) {
+                navigate("/employees", { replace: true })
+            }
         }
     })
 
@@ -49,30 +78,17 @@ export default function Employees({ token, onLogout }) {
         setFilters(term ? { [form.get("field")]: term } : null)
     }
 
-    function openEditor(employee) {
-        employeeMutation.reset()
-        setEditor(employee)
-    }
-
     function saveEmployee(event) {
         event.preventDefault()
 
         const data = Object.fromEntries(new FormData(event.currentTarget))
         data.salary = Number(data.salary)
 
-        if (editor._id) {
-            employeeMutation.mutate({
-                method: "put",
-                url: `/emp/employees/${editor._id}`,
-                data
-            })
-        } else {
-            employeeMutation.mutate({
-                method: "post",
-                url: "/emp/employees",
-                data
-            })
-        }
+        employeeMutation.mutate({
+            method: editing ? "put" : "post",
+            url: editing ? `/emp/employees/${id}` : "/emp/employees",
+            data
+        })
     }
 
     function deleteEmployee(employee) {
@@ -86,23 +102,66 @@ export default function Employees({ token, onLogout }) {
         })
     }
 
-    const employees = employeeQuery.data
-    const error = employeeMutation.error || employeeQuery.error
-    const sessionExpired = error?.response?.status === 401
     const busy = employeeMutation.isPending
+    const error = employeeMutation.error || (formRoute ? editQuery.error : employeeQuery.error)
+    const sessionExpired = error?.response?.status === 401
+    const errorMessage = sessionExpired
+        ? "Your session expired. Please sign in again."
+        : error?.response?.data?.message || "The employee request failed."
+
+    if (formRoute) {
+        const editor = startAdding ? {} : editQuery.data
+
+        return (
+            <main>
+                <h1>{editing ? "Edit employee" : "Add employee"}</h1>
+
+                {editing && editQuery.isPending && (
+                    <p role="status">Loading employee…</p>
+                )}
+                {error && <p role="alert">{errorMessage}</p>}
+
+                {editor && (
+                    <form key={id ?? "add"} onSubmit={saveEmployee}>
+                        {fields.map(({ name, label, ...inputProps }) => (
+                            <p key={name}>
+                                <label>
+                                    {label}{" "}
+                                    <input
+                                        {...inputProps}
+                                        name={name}
+                                        defaultValue={
+                                            name === "date_of_joining"
+                                                ? editor[name]?.slice(0, 10) ?? ""
+                                                : editor[name] ?? ""
+                                        }
+                                        required
+                                    />
+                                </label>
+                            </p>
+                        ))}
+                        <button type="submit" disabled={busy || sessionExpired}>
+                            {busy ? "Saving…" : "Save"}
+                        </button>
+                    </form>
+                )}
+
+                <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => navigate("/employees", { replace: true })}
+                >
+                    Cancel
+                </button>
+            </main>
+        )
+    }
+
+    const employees = employeeQuery.data
 
     return (
         <main>
             <h1>Employees</h1>
-            <button onClick={onLogout}>
-                {sessionExpired ? "Sign in again" : "Sign out"}
-            </button>{" "}
-            <button
-                onClick={() => openEditor({})}
-                disabled={busy || sessionExpired || editor !== null}
-            >
-                Add employee
-            </button>
 
             <form onSubmit={search} onReset={() => setFilters(null)}>
                 <label>
@@ -119,86 +178,81 @@ export default function Employees({ token, onLogout }) {
                 <button type="reset">Clear</button>
             </form>
 
-            {error && (
-                <p role="alert">
-                    {sessionExpired
-                        ? "Your session expired. Please sign in again."
-                        : error.response?.data?.message || "The employee request failed."}
-                </p>
-            )}
-
-            {editor && (
-                <form onSubmit={saveEmployee}>
-                    <h2>{editor._id ? "Edit employee" : "Add employee"}</h2>
-                    {fields.map(({ name, label, ...inputProps }) => (
-                        <p key={name}>
-                            <label>
-                                {label}{" "}
-                                <input
-                                    {...inputProps}
-                                    name={name}
-                                    defaultValue={
-                                        name === "date_of_joining"
-                                            ? editor[name]?.slice(0, 10) ?? ""
-                                            : editor[name] ?? ""
-                                    }
-                                    required
-                                />
-                            </label>
-                        </p>
-                    ))}
-                    <button type="submit" disabled={busy || sessionExpired}>
-                        {busy ? "Saving…" : "Save"}
-                    </button>{" "}
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => openEditor(null)}
-                    >
-                        Cancel
-                    </button>
-                </form>
-            )}
-
+            {error && <p role="alert">{errorMessage}</p>}
             {employeeQuery.isPending && <p role="status">Loading employees…</p>}
             {employees?.length === 0 && (
                 <p>{filters ? "No employees match your search." : "No employees yet."}</p>
             )}
-            {employees?.length > 0 && (
-                <ul>
-                    {employees.map(employee => (
-                        <li key={employee._id}>
-                            {employee.first_name} {employee.last_name} · {employee.department}{" "}
-                            <button
-                                onClick={() => openEditor(employee)}
-                                disabled={busy || sessionExpired || editor !== null}
-                            >
-                                Edit
-                            </button>{" "}
-                            <button
-                                onClick={() => deleteEmployee(employee)}
-                                disabled={busy || sessionExpired || editor !== null}
-                            >
-                                Delete
-                            </button>
 
-                            {" "}
-<button
-    type="button"
-    aria-expanded={pictureEmployeeId === employee._id}
-    onClick={() => setPictureEmployeeId(
-        pictureEmployeeId === employee._id ? null : employee._id
-    )}
->
-    {pictureEmployeeId === employee._id ? "Close picture" : "Profile picture"}
-</button>
-{pictureEmployeeId === employee._id && (
-    <ProfilePicture employeeId={employee._id} token={token} />
-)}
-
-                        </li>
-                    ))}
-                </ul>
+                       {employees?.length > 0 && (
+                <div style={{ overflowX: "auto" }}>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Picture</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Position</th>
+                                <th scope="col">Department</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {employees.map(employee => (
+                                <tr key={employee._id}>
+                                    <td>
+                                        <ProfilePicture
+                                            employeeId={employee._id}
+                                            token={token}
+                                            thumbnail
+                                        />
+                                    </td>
+                                    <th scope="row">
+                                        <Link to={`/employees/${employee._id}`}>
+                                            {employee.first_name} {employee.last_name}
+                                        </Link>
+                                    </th>
+                                    <td>{employee.position}</td>
+                                    <td>{employee.department}</td>
+                                    <td>
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate(`/employees/${employee._id}/edit`)}
+                                            disabled={busy || sessionExpired}
+                                        >
+                                            Edit
+                                        </button>{" "}
+                                        <button
+                                            type="button"
+                                            onClick={() => deleteEmployee(employee)}
+                                            disabled={busy || sessionExpired}
+                                        >
+                                            Delete
+                                        </button>{" "}
+                                        <button
+                                            type="button"
+                                            aria-expanded={pictureEmployeeId === employee._id}
+                                            onClick={() => setPictureEmployeeId(
+                                                pictureEmployeeId === employee._id
+                                                    ? null
+                                                    : employee._id
+                                            )}
+                                        >
+                                            {pictureEmployeeId === employee._id
+                                                ? "Close picture"
+                                                : "Profile picture"}
+                                        </button>
+                                        {pictureEmployeeId === employee._id && (
+                                            <ProfilePicture
+                                                employeeId={employee._id}
+                                                token={token}
+                                            />
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </main>
     )

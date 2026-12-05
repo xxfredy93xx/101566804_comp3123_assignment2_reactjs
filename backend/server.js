@@ -55,7 +55,7 @@ app.use((req, res, next) => {
 
 app.use(helmet())
 app.use(cors({
-    origin: process.env.FRONTEND_ORIGIN || "http://localhost:5173"
+    origin: process.env.CORS_ORIGIN || process.env.FRONTEND_ORIGIN || "http://localhost:5173"
 }))
 app.use(express.json())
 app.use(express.urlencoded({ extended: true }))

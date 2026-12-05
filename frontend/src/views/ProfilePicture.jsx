@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../api"
 
-export default function ProfilePicture({ employeeId, token }) {
+export default function ProfilePicture({ employeeId, token, thumbnail = false }) {
     const queryClient = useQueryClient()
     const imageRef = useRef(null)
     const fileRef = useRef(null)
@@ -58,6 +58,22 @@ export default function ProfilePicture({ employeeId, token }) {
     const sessionExpired = [picture.error, upload.error].some(
         error => error?.response?.status === 401
     )
+
+    if (thumbnail) {
+    if (picture.isPending) return <span>Loading…</span>
+    if (picture.isError) return <span>Picture unavailable</span>
+    if (!picture.data) return <span>No picture</span>
+
+    return (
+        <img
+            ref={imageRef}
+            alt="Employee profile"
+            width="40"
+            height="40"
+            style={{ objectFit: "cover", borderRadius: "50%" }}
+        />
+    )
+}
 
     return (
         <section aria-label="Employee profile picture">
